@@ -4,6 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { MAX_ARTIFACT_BYTES, count, readBounded, requireCondition, signManifest } from '../lib/manifest.js';
 import { appendEvent, checkArtifact, readJournal, recoverRelease, registerRelease } from '../lib/journal.js';
+import { explain, formatExplanation } from '../lib/explain.js';
 import { project, status } from '../lib/controller.js';
 
 const help = `Bootrill | Local firmware rollout simulator
@@ -25,6 +26,7 @@ Run and inspect
         [--max-attempts 2] [--retry-delay 2] [--health-samples 2] [--timeout 24]
   tick [--steps 1]        Advance the simulation by one or more virtual ticks
   status                 Compare requested and observed versions
+  explain                Show rollout blockers and supporting journal revisions
   history [--limit 20]   Inspect the verified journal tail
   pause | resume         Control dispatch in the latest rollout
   rollback               Return dispatched devices to their retained banks
@@ -46,6 +48,7 @@ const optionsByCommand = {
   start: ['release', 'devices', 'canary', 'wave-size', 'max-attempts', 'retry-delay', 'health-samples', 'timeout'],
   tick: ['steps'],
   status: [],
+  explain: [],
   history: ['limit'],
   pause: [],
   resume: [],
@@ -169,6 +172,11 @@ async function main(command, args) {
     case 'status':
       show(await readJournal(workspace, project));
       return;
+    case 'explain': {
+      const result = explain(await readJournal(workspace, project));
+      console.log(values.json ? JSON.stringify(result, null, 2) : formatExplanation(result));
+      return;
+    }
     case 'history': {
       const limit = integer(values, 'limit', 20, 1, 4096);
       const { records } = await readJournal(workspace, project);
