@@ -28,6 +28,27 @@ bench-05  3     —          1.0.0     A     queued  0        0
 
 The two scripted faults have been consumed. Run `resume` to re-arm the failed canary, then `tick --steps 24` to finish the rollout. Add `--workspace ./canary-run` to each command. Run `rollback` followed by another tick to see each device confirm its retained bank. The `healthy` demo exercises interrupted download and stale report handling.
 
+## Explain a rollout gate
+
+`explain` verifies and replays the same journal as `status`. It reads a single snapshot without advancing the clock or writing to the workspace. To inspect both attempts in a fresh simulation, run the following from the repository root.
+
+```sh
+run=$(mktemp -d)
+node bin/bootrill.js demo canary --workspace "$run"
+node bin/bootrill.js explain --workspace "$run"
+node bin/bootrill.js tick --steps 5 --workspace "$run"
+node bin/bootrill.js explain --workspace "$run" --json
+node bin/bootrill.js tick --steps 11 --workspace "$run"
+node bin/bootrill.js explain --workspace "$run"
+node bin/bootrill.js history --limit 20 --workspace "$run"
+```
+
+At tick 0, only `bench-01` blocks the wave. Revision 9 requested `2.0.0`, and the only observation is its enrollment on `1.0.0`. At tick 5, revision 14 records a failed boot and schedules a retry for tick 7. At tick 16 the journal ends at revision 25, but the second failure and suspension occurred at revision 21 (tick 12). Look for that revision in `history`. The four queued devices have received no commands.
+
+In JSON, `gate.kind` describes the controller decision and `blockers` lists device IDs. A paused wave can have no device blockers and still require `resume`. During rollback, the gate covers all dispatched waves until each device confirms its retained image. Cancelled devices drop out of the queue.
+
+Each entry in `devices` separates the current `dispatch`, the latest `acceptedReport` and the latest `ignoredReport` seen during that command. An earlier observation remains visible when the new command has no accepted report. Partial downloads appear as `projected_download` because replay updates the observation without a separate `report_accepted` effect. The `health.revisions` array identifies the consecutive samples counted by the controller. Revision numbers refer to journal records, while ticks measure simulated time.
+
 ## Bring your own simulation fixture
 
 Prepare a local binary image, provision a signing key, and publish a signed manifest. These commands use the default `.bootrill` state directory.
